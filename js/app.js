@@ -71,7 +71,30 @@
   })();
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("Speichern fehlgeschlagen – Speicher voll?"); } }
 
-  if (!S.routines.length) S.routines = D.ROUTINES.map(function (r, i) { var x = clone(r); x.id = "r" + i; return x; });
+  if (!S.routines.length) { S.routines = D.ROUTINES.map(function (r, i) { var x = clone(r); x.id = "r" + i; return x; }); S.migr = 3; }
+  if ((S.migr || 1) < 2) {
+    // Wiegen morgens statt abends bei der Wochenplanung
+    S.routines.forEach(function (r) { if (r.title === "Wochenplanung + Wiegen") { r.title = "Wochenplanung"; r.note = "Wochenrückblick ansehen, Trainingswoche in der Trainingsapp checken, Einkauf planen"; } });
+    if (!S.routines.some(function (r) { return r.weigh; })) {
+      var wn = "Gewicht unter Ziele → Essen eintragen. Der Wochenschnitt zählt.";
+      S.routines.push({ id: "rw1", title: "Wiegen (nüchtern, vor dem Frühstück)", cat: "nutrition", kind: "task", days: [0, 3], time: "06:35", dur: 5, weigh: true, note: wn, from: today() });
+      S.routines.push({ id: "rw2", title: "Wiegen (nüchtern, vor dem Frühstück)", cat: "nutrition", kind: "task", days: [6], time: "06:55", dur: 5, weigh: true, note: wn, from: today() });
+    }
+    S.migr = 2;
+  }
+  if (S.migr < 3) {
+    // Snack vor dem Training folgt jetzt automatisch der Trainingszeit; Donnerstags-Snack vor die Vorlesung
+    var t0 = today();
+    S.routines.forEach(function (r) {
+      if (r.meal && /^Snack (vor dem Training|nach dem Praktikum)$/.test(r.title)) { r.off = true; r.replacedBy = "pretrain"; }
+      if (r.meal && r.title === "Snack: Nüsse + Quark" && r.time === "10:00" && r.days.indexOf(3) >= 0) {
+        r.days = r.days.filter(function (d) { return d !== 3; });
+        S.routines.push({ id: "rs3", title: "Snack: Nüsse + Quark", cat: "nutrition", kind: "task", days: [3], time: "09:30", dur: 10, meal: true, note: "Vor der Vorlesung", from: t0 });
+      }
+    });
+    S.routines.filter(function (r) { return r.replacedBy || r.meal; }).forEach(function (r) { regenRoutine(r.id); });
+    S.migr = 3;
+  }
 
   /* ---------- Trainingsapp & Ewe-App (gleicher Speicher, wenn beide unter derselben Adresse laufen) ---------- */
   var LSC = {};
@@ -87,10 +110,7 @@
     if (!c || !data || !data.checks) return null;
     var day = c.days[wd(date)], se = day && day.sessions && day.sessions[si];
     if (!se) return null;
-    var start = parse(c.meta && c.meta.startDate) ? c.meta.startDate : mondayOf(date);
-    var raw = Math.round((parse(mondayOf(date)) - parse(mondayOf(start))) / 6048e5) + 1, week = Math.max(1, raw);
-    var s = 1, phases = c.phases || [], ph = Math.max(0, phases.length - 1);
-    for (var i = 0; i < phases.length; i++) { var w = +phases[i].weeks > 0 ? Math.floor(+phases[i].weeks) : null; var end = w ? s + w - 1 : Infinity; if (week <= end) { ph = i; break; } s = end + 1; }
+    var tw = trainingWeek(date), week = tw.week, ph = tw.phaseN - 1;
     var odd = week % 2 === 1, iw = isoWeek(mondayOf(date)), wk = iw.year + "-W" + pad(iw.week);
     var items = (se.items || []).filter(function (it) {
       if (Array.isArray(it.phases) && it.phases.length && it.phases.indexOf(ph + 1) < 0) return false;
@@ -105,6 +125,16 @@
     if (!s) return null;
     var t = today();
     return { streak: s.streak && (s.streak.last === t || s.streak.last === addYmd(t, -1)) ? s.streak.count : 0, last: s.streak && s.streak.last, todayCount: s.day && s.day.date === t ? s.day.count : 0, goal: (s.settings && s.settings.goal) || 20 };
+  }
+  /* Trainingswoche, Phase und Deload genau wie in der Trainingsapp berechnen */
+  function trainingWeek(date) {
+    var c = trainingCfg(); if (!c || !c.meta) return null;
+    var mon = mondayOf(date), start = parse(c.meta.startDate) ? c.meta.startDate : mon;
+    var raw = Math.round((parse(mon) - parse(mondayOf(start))) / 6048e5) + 1, week = Math.max(1, raw);
+    var s = 1, phases = c.phases || [], ph = Math.max(0, phases.length - 1);
+    for (var i = 0; i < phases.length; i++) { var w = +phases[i].weeks > 0 ? Math.floor(+phases[i].weeks) : null; var end = w ? s + w - 1 : Infinity; if (week <= end) { ph = i; break; } s = end + 1; }
+    var dl = +c.meta.deloadEvery;
+    return { raw: raw, week: week, phase: phases[ph] ? phases[ph].name : "", phaseN: ph + 1, deload: dl > 0 && raw >= 1 && week % dl === 0, deloadText: c.meta.deloadText || "", started: raw >= 1, startDate: start };
   }
   function trainingEvent() {
     var c = trainingCfg(); if (!c || !c.meta || !c.meta.eventDate) return null;
@@ -143,7 +173,7 @@
       var rk = r.id + "|" + date;
       if (idx[rk] || S.skipped[rk] || (r.from && date < r.from)) return;
       var t = fromRoutine(r, date, rk); idx[rk] = 1;
-      if (r.flex && !r.time) { t.prefer = r.prefer; flex.push(t); }
+      if (r.flex && !r.time) { t.prefer = r.prefer; t.flex = true; flex.push(t); }
     });
     if (S.settings.useTraining) trainingSessions(d).forEach(function (se, si) {
       var rk = "tr|" + date + "|" + si;
@@ -151,7 +181,26 @@
       idx[rk] = 1;
       newTask({ title: se.title || "Training", cat: "training", date: date, time: se.time || null, dur: se.end && se.time ? Math.max(10, toMin(se.end) - toMin(se.time)) : 60, rk: rk, src: "training", tsi: si, prio: "high" });
     });
+    // Snack ca. 60 Min. vor jedem Training ab 12 Uhr – folgt automatisch der Trainingszeit
+    if (S.settings.useTraining && S.settings.preSnack !== false) trainingSessions(d).forEach(function (se, si) {
+      var st = toMin(se.time), rk = "pre|" + date + "|" + si;
+      if (st == null || st < 720 || idx[rk] || S.skipped[rk]) return;
+      idx[rk] = 1;
+      var b = busy(date), free = function (m) { return b.every(function (iv) { return m + 10 <= iv[0] || m >= iv[1]; }); };
+      var cand = [], m;
+      for (m = st - 60; m <= st - 20; m += 5) cand.push(m);
+      for (m = st - 65; m >= st - 120; m -= 5) cand.push(m);
+      var at = cand.filter(free)[0];
+      newTask({ title: "Snack vor dem Training", cat: "nutrition", date: date, time: fromMin(at != null ? at : st - 60), dur: 10, meal: true, rk: rk, src: "pretrain", notes: "Für „" + (se.title || "Training") + "“ um " + se.time + ": Brot mit Käse oder Banane + Joghurt" });
+    });
     flex.sort(function (a, b) { return (b.dur || 0) - (a.dur || 0); }).forEach(function (t) { placeFlex(t, t.prefer); });
+    // Flexible Blöcke, die jetzt mit etwas anderem kollidieren (z. B. geänderte Trainingszeit), neu einplanen
+    if (date >= today()) tasksOn(date).forEach(function (t) {
+      if (!t.flex || t.done || t.touched || !t.time) return;
+      var s = toMin(t.time), e = s + (t.dur || 15);
+      var clash = busy(date, t.id).some(function (iv) { return s < iv[1] && e > iv[0]; });
+      if (clash) placeFlex(t, t.prefer);
+    });
   }
   function busy(date, exceptId) {
     return tasksOn(date).filter(function (x) { return x.id !== exceptId && x.time; })
@@ -211,7 +260,7 @@
     var sig = JSON.stringify([0, 1, 2, 3, 4, 5, 6].map(trainingSessions)) + S.settings.useTraining;
     if (sig === S.settings.trainSig) return;
     var t = today();
-    for (var id in S.tasks) { var x = S.tasks[id]; if (x.src === "training" && x.date >= t && !x.done && !x.touched) delete S.tasks[id]; }
+    for (var id in S.tasks) { var x = S.tasks[id]; if ((x.src === "training" || x.src === "pretrain") && x.date >= t && !x.done && !x.touched) delete S.tasks[id]; }
     S.settings.trainSig = sig;
   }
 
@@ -491,6 +540,8 @@
     var lastW = Object.keys(S.weight).sort().pop();
     if (S.profile.weight && (!lastW || diffDays(lastW, t) >= 7) && hr < 11) msgs.push(["⚖️", "Seit " + (lastW ? diffDays(lastW, t) + " Tagen" : "Beginn") + " nicht gewogen. Morgens nüchtern wiegen und eintragen.", "Gewicht eintragen", "weight"]);
     if (hr >= 20 && !ci.evening) msgs.push(["🌙", "Abend-Check: Was lief gut, was schiebst du auf morgen? Dann ab ins Bett, das Training um 5:45 wartet.", "Abend-Check", "evening"]);
+    var twk = trainingWeek(t);
+    if (twk && twk.deload && msgs.length < 4) msgs.push(["🔋", "Deload-Woche (Trainingswoche " + twk.week + "): " + esc(twk.deloadText), null, null]);
     var ev = trainingEvent();
     if (ev && diffDays(t, ev.date) >= 0 && diffDays(t, ev.date) <= 120 && msgs.length < 4) msgs.push(["🏆", "Noch " + diffDays(t, ev.date) + " Tage bis " + esc(ev.label) + ".", null, null]);
     if (!msgs.length) msgs.push(["💪", "Du bist im Plan. Weiter so!", null, null]);
@@ -574,6 +625,9 @@
       '<div class="sub">' + fmtDate(mon, { day: "numeric", month: "short" }) + " – " + fmtDate(addYmd(mon, 6), { day: "numeric", month: "short" }) + "</div></div>" +
       (V.weekOff ? '<button class="chipbtn" data-act="week" data-n="0">Diese Woche</button>' : "") +
       '<button class="iconbtn" data-act="week" data-n="1">›</button></div>';
+    var tw = trainingWeek(mon);
+    if (tw && tw.started) h += '<div class="card" style="padding:10px 14px"><b>🏋️ Trainingswoche ' + tw.week + "</b> · " + esc(tw.phase) + (tw.deload ? ' · <span class="tag pp">Deload</span><div class="sub" style="margin-top:4px">' + esc(tw.deloadText) + "</div>" : "") + "</div>";
+    else if (tw && !tw.started) h += '<div class="card sub" style="padding:10px 14px">🏋️ Der Trainingsplan startet am ' + fmtDate(tw.startDate) + ".</div>";
     h += '<p class="sub" style="margin:-4px 4px 10px">Halte eine Aufgabe gedrückt und zieh sie auf einen anderen Tag. Tippen öffnet sie.</p>';
     var showRoutine = !!V.weekAll;
     h += '<div class="chips"><button class="chipbtn' + (!showRoutine ? " on" : "") + '" data-act="weekall" data-v="0">Nur To-dos & Lernen</button><button class="chipbtn' + (showRoutine ? " on" : "") + '" data-act="weekall" data-v="1">Alles inkl. Essen & Termine</button></div>';
@@ -587,7 +641,7 @@
       var tasks = l.filter(function (t) { return t.kind !== "fixed"; }), done = tasks.filter(isDone).length;
       var planned = sum(l.filter(function (t) { return t.kind !== "fixed" && !t.meal && t.cat !== "rest"; }).map(function (t) { return t.dur || 0; }));
       h += '<div class="wday' + (d === today() ? " today" : "") + '" data-drop="day" data-date="' + d + '"><div class="wh"><b data-act="gotoday" data-date="' + d + '" style="cursor:pointer">' + WD[i] + ' <span class="sub">' + fmtDate(d, { day: "numeric", month: "numeric" }) + '</span></b><span class="sub">' + done + "/" + tasks.length + " · " + fmtDur(planned) + '</span></div>' +
-        '<div class="load"><i style="width:' + (tasks.length ? done / tasks.length * 100 : 0) + '%"></i></div><div class="wchips">' + (vis.length ? vis.map(chip).join("") : '<span class="sub">Frei</span>') + "</div></div>";
+        '<div class="load"><i style="width:' + (tasks.length ? done / tasks.length * 100 : 0) + '%"></i></div><div class="wchips">' + (vis.length ? vis.map(chip).join("") : '<span class="sub">' + (d < S.firstDay ? "Vor deinem Start mit FokusPlan" : "Frei") + "</span>") + "</div></div>";
     }
     return h + "</div>";
   }
@@ -1504,5 +1558,5 @@
   setInterval(function () { if (!$("#sheet").classList.contains("show") && !DR) render(); notifyTick(); }, 60000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden && !$("#sheet").classList.contains("show")) { checkTrainingSig(); render(); } });
   if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(function () {});
-  window.FP = { S: S, parseQuick: parseQuick, render: render };
+  window.FP = { S: S, parseQuick: parseQuick, render: render, ensureDay: ensureDay, tasksOn: tasksOn, trainingStatus: trainingStatus, trainingWeek: trainingWeek, isDone: isDone };
 })();

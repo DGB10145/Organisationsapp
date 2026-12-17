@@ -39,17 +39,17 @@ window.FP_DATA = (function () {
     { title: "Aufstehen", cat: "rest", kind: "task", days: [5], time: "06:00", dur: 10 },
     { title: "Aufstehen", cat: "rest", kind: "task", days: [6], time: "06:45", dur: 10 },
 
-    // Mahlzeiten – 5 bis 6 Mahlzeiten für den Masseaufbau
+    // Mahlzeiten – 5 bis 6 Mahlzeiten für den Masseaufbau.
+    // Der Snack vor jedem Nachmittagstraining wird automatisch aus der Trainingszeit berechnet (siehe app.js).
     { title: "Frühstück (groß)",        cat: "nutrition", kind: "task", days: [0,1,2,3,4], time: "06:40", dur: 20, meal: true, note: "z. B. 100 g Haferflocken, 400 ml Vollmilch, Banane, 2 EL Erdnussbutter ≈ 900 kcal" },
     { title: "Frühstück (groß)",        cat: "nutrition", kind: "task", days: [5], time: "07:40", dur: 20, meal: true },
     { title: "Frühstück (groß)",        cat: "nutrition", kind: "task", days: [6], time: "08:00", dur: 30, meal: true },
-    { title: "Snack: Nüsse + Quark",    cat: "nutrition", kind: "task", days: [0,1,2,3,4,5,6], time: "10:00", dur: 10, meal: true },
+    { title: "Snack: Nüsse + Quark",    cat: "nutrition", kind: "task", days: [1,2,4,5,6], time: "10:00", dur: 10, meal: true },
+    { title: "Snack in der Uni-Pause: Nüsse + Quark", cat: "nutrition", kind: "task", days: [0], time: "10:00", dur: 10, meal: true, note: "Morgens einpacken" },
+    { title: "Snack: Nüsse + Quark",    cat: "nutrition", kind: "task", days: [3], time: "09:30", dur: 10, meal: true, note: "Vor der Vorlesung" },
     { title: "Mittagessen",             cat: "nutrition", kind: "task", days: [0,1,3,5,6], time: "13:00", dur: 30, meal: true },
     { title: "Mittagessen",             cat: "nutrition", kind: "task", days: [2], time: "12:30", dur: 30, meal: true, note: "Vor dem Praktikum" },
     { title: "Mittagessen",             cat: "nutrition", kind: "task", days: [4], time: "13:40", dur: 30, meal: true },
-    { title: "Snack vor dem Training",  cat: "nutrition", kind: "task", days: [1,3,4], time: "14:45", dur: 10, meal: true, note: "Brot mit Käse oder Banane + Joghurt" },
-    { title: "Snack vor dem Training",  cat: "nutrition", kind: "task", days: [5], time: "14:15", dur: 10, meal: true },
-    { title: "Snack nach dem Praktikum",cat: "nutrition", kind: "task", days: [2], time: "16:20", dur: 15, meal: true, note: "Erst essen, dann Plyometrie" },
     { title: "Abendessen",              cat: "nutrition", kind: "task", days: [0], time: "19:45", dur: 30, meal: true },
     { title: "Abendessen",              cat: "nutrition", kind: "task", days: [1,2,3,4,5,6], time: "18:30", dur: 30, meal: true },
     { title: "Shake / Quark vor dem Schlafen", cat: "nutrition", kind: "task", days: [0,1,2,3,4,5,6], time: "21:00", dur: 10, meal: true, note: "500 ml Milch + 250 g Quark oder Masse-Shake" },
@@ -64,7 +64,9 @@ window.FP_DATA = (function () {
 
     // Organisation
     { title: "Abend-Check & Plan für morgen", cat: "orga", kind: "task", days: [0,1,2,3,4,5,6], time: "21:15", dur: 10, review: true },
-    { title: "Wochenplanung + Wiegen",       cat: "orga", kind: "task", days: [6], time: "18:00", dur: 20, note: "Wochenrückblick ansehen, Gewicht eintragen, Einkauf planen" },
+    { title: "Wiegen (nüchtern, vor dem Frühstück)", cat: "nutrition", kind: "task", days: [0,3], time: "06:35", dur: 5, weigh: true, note: "Gewicht unter Ziele → Essen eintragen. Der Wochenschnitt zählt." },
+    { title: "Wiegen (nüchtern, vor dem Frühstück)", cat: "nutrition", kind: "task", days: [6], time: "06:55", dur: 5, weigh: true, note: "Gewicht unter Ziele → Essen eintragen. Der Wochenschnitt zählt." },
+    { title: "Wochenplanung",                cat: "orga", kind: "task", days: [6], time: "18:00", dur: 20, note: "Wochenrückblick ansehen, Trainingswoche in der Trainingsapp checken, Einkauf planen" },
     { title: "Einkaufen (Masse-Einkauf)",    cat: "nutrition", kind: "task", days: [5], time: "11:30", dur: 45 },
     { title: "Meal Prep (Reis, Hähnchen, Eier)", cat: "nutrition", kind: "task", days: [6], time: "16:00", dur: 60 },
     { title: "Schlafen gehen", cat: "rest", kind: "task", sleep: true, days: [0,1,2,3,4,6], time: "21:45", dur: 5, note: "Schlaf = Wachstum. 8 Stunden vor dem Frühtraining." },
