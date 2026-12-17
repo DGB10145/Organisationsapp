@@ -1,5 +1,5 @@
 /* Offline-Cache. VERSION erhöhen, wenn sich Dateien ändern. */
-var VERSION = "fokusplan-v2";
+var VERSION = "fokusplan-v3";
 var SHELL = ["./", "index.html", "css/app.css", "js/data.js", "js/ewe-phrases.js", "js/app.js", "manifest.webmanifest",
   "icons/icon.svg", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
 

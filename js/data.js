@@ -32,7 +32,7 @@ window.FP_DATA = (function () {
     { title: "Mathe",             cat: "uni", kind: "fixed", days: [2], time: "08:00", end: "09:30" },
     { title: "Praktikum",         cat: "uni", kind: "fixed", days: [2], time: "13:15", end: "16:15" },
     { title: "Vorlesung",         cat: "uni", kind: "fixed", days: [3], time: "10:00", end: "11:30" },
-    { title: "Mathe-Übung",       cat: "uni", kind: "fixed", days: [4], time: "12:00", end: "13:30", note: "Oder 13:45, je nach Gruppe" },
+    { title: "Mathe-Übung",       cat: "uni", kind: "fixed", days: [4], time: "13:45", end: "15:15" },
 
     // Aufstehen & Schlaf (Training um 5:45 → 8 h Schlaf heißt: um 21:45 im Bett)
     { title: "Aufstehen, Wasser + Banane", cat: "rest", kind: "task", days: [0,1,2,3,4], time: "05:20", dur: 10, note: "Kleiner Snack vor dem Frühtraining" },
@@ -49,17 +49,17 @@ window.FP_DATA = (function () {
     { title: "Snack: Nüsse + Quark",    cat: "nutrition", kind: "task", days: [3], time: "09:30", dur: 10, meal: true, note: "Vor der Vorlesung" },
     { title: "Mittagessen",             cat: "nutrition", kind: "task", days: [0,1,3,5,6], time: "13:00", dur: 30, meal: true },
     { title: "Mittagessen",             cat: "nutrition", kind: "task", days: [2], time: "12:30", dur: 30, meal: true, note: "Vor dem Praktikum" },
-    { title: "Mittagessen",             cat: "nutrition", kind: "task", days: [4], time: "13:40", dur: 30, meal: true },
+    { title: "Mittagessen",             cat: "nutrition", kind: "task", days: [4], time: "12:45", dur: 30, meal: true, note: "Vor der Mathe-Übung" },
     { title: "Abendessen",              cat: "nutrition", kind: "task", days: [0], time: "19:45", dur: 30, meal: true },
     { title: "Abendessen",              cat: "nutrition", kind: "task", days: [1,2,3,4,5,6], time: "18:30", dur: 30, meal: true },
     { title: "Shake / Quark vor dem Schlafen", cat: "nutrition", kind: "task", days: [0,1,2,3,4,5,6], time: "21:00", dur: 10, meal: true, note: "500 ml Milch + 250 g Quark oder Masse-Shake" },
 
     // Sprachen – flexibel, FokusPlan sucht die Lücke
-    { title: "Türkisch (20 Min.)", cat: "turkish", kind: "task", days: [0,1,2,3,4,5,6], flex: true, prefer: "13:30", dur: 20, lang: "turkish" },
+    { title: "Türkisch (20 Min.)", cat: "turkish", kind: "task", days: [0,1,2,3,4,5,6], flex: true, prefer: "13:30", preferByDay: { 4: "11:05" }, dur: 20, lang: "turkish" },
     { title: "Ewe (15 Min.)",      cat: "ewe",     kind: "task", days: [0,1,2,3,4,5,6], flex: true, prefer: "20:00", dur: 15, lang: "ewe" },
 
     // Bio-Lernen
-    { title: "Bio lernen (45 Min.)",       cat: "biology", kind: "task", days: [0,1,2,3,4], flex: true, prefer: "14:00", dur: 45 },
+    { title: "Bio lernen (45 Min.)",       cat: "biology", kind: "task", days: [0,1,2,3,4], flex: true, prefer: "14:00", preferByDay: { 4: "10:15" }, dur: 45 },
     { title: "Bio wiederholen (30 Min.)",  cat: "biology", kind: "task", days: [5], flex: true, prefer: "10:30", dur: 30 },
 
     // Organisation

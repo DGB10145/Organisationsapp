@@ -71,7 +71,7 @@
   })();
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("Speichern fehlgeschlagen – Speicher voll?"); } }
 
-  if (!S.routines.length) { S.routines = D.ROUTINES.map(function (r, i) { var x = clone(r); x.id = "r" + i; return x; }); S.migr = 3; }
+  if (!S.routines.length) { S.routines = D.ROUTINES.map(function (r, i) { var x = clone(r); x.id = "r" + i; return x; }); S.migr = 4; }
   if ((S.migr || 1) < 2) {
     // Wiegen morgens statt abends bei der Wochenplanung
     S.routines.forEach(function (r) { if (r.title === "Wochenplanung + Wiegen") { r.title = "Wochenplanung"; r.note = "Wochenrückblick ansehen, Trainingswoche in der Trainingsapp checken, Einkauf planen"; } });
@@ -94,6 +94,16 @@
     });
     S.routines.filter(function (r) { return r.replacedBy || r.meal; }).forEach(function (r) { regenRoutine(r.id); });
     S.migr = 3;
+  }
+  if (S.migr < 4) {
+    // Bestätigte Uni-Zeiten: Mathe-Übung freitags 13:45–15:15, Mittagessen davor
+    S.routines.forEach(function (r) {
+      if (r.kind === "fixed" && r.title === "Mathe-Übung" && r.time === "12:00") { r.time = "13:45"; r.end = "15:15"; r.dur = 90; r.note = ""; regenRoutine(r.id); }
+      if (r.meal && r.title === "Mittagessen" && r.days.length === 1 && r.days[0] === 4 && r.time === "13:40") { r.time = "12:45"; r.note = "Vor der Mathe-Übung"; regenRoutine(r.id); }
+      // Freitags ist der Vormittag frei: Bio und Türkisch dorthin statt direkt vor/nach die Sprints
+      if (r.flex && !r.preferByDay && r.days.indexOf(4) >= 0 && (r.lang === "turkish" || (r.cat === "biology" && r.prefer === "14:00"))) { r.preferByDay = { 4: r.lang === "turkish" ? "11:05" : "10:15" }; regenRoutine(r.id); }
+    });
+    S.migr = 4;
   }
 
   /* ---------- Trainingsapp & Ewe-App (gleicher Speicher, wenn beide unter derselben Adresse laufen) ---------- */
@@ -173,7 +183,7 @@
       var rk = r.id + "|" + date;
       if (idx[rk] || S.skipped[rk] || (r.from && date < r.from)) return;
       var t = fromRoutine(r, date, rk); idx[rk] = 1;
-      if (r.flex && !r.time) { t.prefer = r.prefer; t.flex = true; flex.push(t); }
+      if (r.flex && !r.time) { t.prefer = (r.preferByDay && r.preferByDay[d]) || r.prefer; t.flex = true; flex.push(t); }
     });
     if (S.settings.useTraining) trainingSessions(d).forEach(function (se, si) {
       var rk = "tr|" + date + "|" + si;
