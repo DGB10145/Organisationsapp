@@ -109,14 +109,33 @@
   /* ---------- Trainingsapp & Ewe-App (gleicher Speicher, wenn beide unter derselben Adresse laufen) ---------- */
   var LSC = {};
   function readLSc(k) { var c = LSC[k], n = Date.now(); if (c && n - c.t < 1500) return c.v; var v = readLS(k); LSC[k] = { t: n, v: v }; return v; }
-  function trainingCfg() { var c = readLSc("trainingsapp-config-v1"); return c && Array.isArray(c.days) ? c : null; }
+  var APP_VERSION = "2026-12-17.3";
+  var TIMPORT = "fokusplan-training-import";
+  /* Quelle des Trainingsplans: 1. live aus der Trainingsapp (gleicher Speicher), 2. importierte Datei, 3. eingebaute Kopie */
+  function trainingSource() {
+    var live = readLSc("trainingsapp-config-v1");
+    if (live && Array.isArray(live.days)) return { kind: "live", cfg: live, data: readLSc("trainingsapp-data-v1") };
+    var imp = readLSc(TIMPORT);
+    if (imp && imp.cfg && Array.isArray(imp.cfg.days)) return { kind: "import", cfg: imp.cfg, data: imp.data || null, at: imp.at };
+    return { kind: "builtin", cfg: null, data: null };
+  }
+  function trainingCfg() { return trainingSource().cfg; }
+  function importTraining(text) {
+    var j; try { j = JSON.parse(text); } catch (e) { return "Das ist keine gültige Datei aus der Trainingsapp."; }
+    var cfg = j && j.config && Array.isArray(j.config.days) ? j.config : (j && Array.isArray(j.days) ? j : null);
+    if (!cfg) return "In der Datei steht kein Trainingsplan. Nimm in der Trainingsapp „Komplett-Backup“ oder „Nur Plan exportieren“.";
+    if (cfg.days.length !== 7) return "Der Plan hat nicht 7 Tage – Datei prüfen.";
+    try { localStorage.setItem(TIMPORT, JSON.stringify({ cfg: cfg, data: j.data || null, at: Date.now() })); } catch (e) { return "Speichern fehlgeschlagen."; }
+    LSC = {}; checkTrainingSig(); save(); render();
+    return null;
+  }
   function trainingSessions(d) {
     var c = trainingCfg();
     if (c && c.days[d]) return (c.days[d].sessions || []).map(function (s) { return { time: s.time, end: s.end, title: s.title }; });
     return D.TRAINING_FALLBACK[d] || [];
   }
   function trainingStatus(date, si) {
-    var c = trainingCfg(), data = readLSc("trainingsapp-data-v1");
+    var src = trainingSource(), c = src.cfg, data = src.data;
     if (!c || !data || !data.checks) return null;
     var day = c.days[wd(date)], se = day && day.sessions && day.sessions[si];
     if (!se) return null;
@@ -519,6 +538,7 @@
     var msgs = [], nm = nowMin(), t = today(), tg = targets(), ci = S.checkin[t] || {};
     var hr = new Date().getHours();
     if (!S.profile.weight || !S.profile.age) msgs.push(["⚙️", "Trag dein Gewicht und Alter ein, dann berechne ich dein Kalorien- und Proteinziel für den Masseaufbau.", "Profil ausfüllen", "profile"]);
+    if (S.settings.useTraining && trainingSource().kind === "builtin") msgs.push(["🏋️", "Deine Trainingszeiten aus der Trainingsapp sind noch nicht übernommen. Ich zeige gerade die ursprünglichen Zeiten.", "Jetzt übernehmen", "timport"]);
     if (hr < 12 && !ci.morning) msgs.push(["🌅", "Guten Morgen! 1 Minute Check-in: Wie hast du geschlafen und was sind heute deine 3 wichtigsten Dinge?", "Check-in starten", "checkin"]);
     var open = list.filter(function (x) { return x.kind !== "fixed" && !isDone(x); });
     var next = open.filter(function (x) { return x.time && toMin(x.time) + (x.dur || 15) > nm; })[0];
@@ -783,7 +803,7 @@
     h += '<div class="card"><h2>🌍 Ewe <span class="streak">🔥 ' + Math.max(streak(hE), e ? e.streak : 0) + "</span></h2>" +
       '<div class="sub">Satz des Tages · ' + esc(ep[2] || "") + '</div><div class="phrase">' + esc(ep[0]) + "</div><div>" + esc(ep[1]) + "</div>" +
       '<div class="grid3" style="margin-top:12px"><div><b>' + weekMin("ewe") + '</b><div class="sub">Min. diese Woche</div></div>' +
-      (e ? '<div><b>' + e.todayCount + "/" + e.goal + '</b><div class="sub">Karten heute (Ewe-App)</div></div><div><b>' + e.streak + '</b><div class="sub">Serie in der Ewe-App</div></div>' : '<div style="grid-column:span 2" class="sub">Läuft die Ewe-App unter derselben Adresse (github.io), sehe ich hier auch deinen Fortschritt von dort.</div>') + "</div>" +
+      (e ? '<div><b>' + e.todayCount + "/" + e.goal + '</b><div class="sub">Karten heute (Ewe-App)</div></div><div><b>' + e.streak + '</b><div class="sub">Serie in der Ewe-App</div></div>' : '<div style="grid-column:span 2" class="sub">Deine Karten und deine Serie in der Ewe-App siehst du direkt dort. Hier zählen die Minuten mit dem Timer.</div>') + "</div>" +
       '<div class="row wrap-r" style="margin-top:12px">' + (S.settings.links.ewe ? '<a class="btn" href="' + esc(S.settings.links.ewe) + '" target="_blank" rel="noopener" style="text-decoration:none">Ewe-App öffnen</a>' : "") +
       '<button class="btn sec" data-act="langtimer" data-v="ewe">▶ 15-Min.-Timer</button></div></div>';
     // Wochenbalken
@@ -838,10 +858,15 @@
     var h = renderReview();
     var e = eweApp(), tc = trainingCfg();
     h += '<div class="card"><h2>🔗 Deine Apps</h2><div class="menu">' +
-      appLink("🏋️ Trainingsapp", S.settings.links.training, tc ? "verbunden – Einheiten und Haken werden übernommen" : "noch keine Daten auf diesem Gerät gefunden") +
+      appLink("🏋️ Trainingsapp", S.settings.links.training, "öffnen") +
       appLink("🌍 Ewe-Lernapp", S.settings.links.ewe, e ? "verbunden – Serie " + e.streak + " Tage" : "noch keine Daten auf diesem Gerät gefunden") +
       appLink("🧬 Bio-Lernapp", S.settings.links.bio, S.settings.links.bio ? "" : "Adresse unter Einstellungen eintragen") +
       '</div><p class="sub" style="margin-top:8px">Die Verbindung klappt automatisch, wenn alle Apps über GitHub Pages unter derselben Adresse laufen (dgb10145.github.io/…). Dann teilen sie sich den Speicher.</p></div>';
+    var ts = trainingSource();
+    h += '<div class="card"><h2>🏋️ Trainingsplan</h2><p>' + (ts.kind === "live" ? "✅ Direkt mit der Trainingsapp verbunden. Änderungen kommen automatisch an." :
+        ts.kind === "import" ? "✅ Übernommen am " + new Date(ts.at).toLocaleString("de-DE", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) + ". Wenn du in der Trainingsapp etwas änderst, hier neu übernehmen." :
+        "⚠️ Noch nicht übernommen. FokusPlan zeigt gerade die ursprünglichen Trainingszeiten, nicht deine geänderten.") + "</p>" +
+      '<button class="btn block" data-act="timport">Trainingsplan übernehmen</button></div>';
     h += '<div class="card"><h2>⚙️ Einstellungen</h2><div class="menu">' +
       '<button data-act="coach" data-do="profile">👤 Profil & Ernährungsziele</button>' +
       '<button data-act="routines">🔁 Routinen & feste Termine</button>' +
@@ -851,7 +876,7 @@
       '<button data-act="backup">💾 Backup herunterladen</button>' +
       '<button data-act="import">📂 Backup importieren</button>' +
       '<button data-act="reset" style="color:var(--bad)">⚠️ Alles zurücksetzen</button></div></div>';
-    h += '<p class="sub" style="text-align:center">FokusPlan · Daten bleiben nur auf diesem Gerät · ' + Object.keys(S.tasks).length + " Einträge</p>";
+    h += '<p class="sub" style="text-align:center">FokusPlan · Version ' + APP_VERSION + " · Daten bleiben nur auf diesem Gerät</p>";
     return h;
   }
   function appLink(name, url, sub) {
@@ -1262,6 +1287,27 @@
     });
   }
 
+  /* Trainingsplan aus der Trainingsapp übernehmen */
+  function openTrainingImport() {
+    openSheet('<h2>🏋️ Trainingsplan übernehmen</h2>' +
+      '<p>Auf dem iPhone hat jede App vom Home-Bildschirm ihren eigenen Speicher. Darum holst du den Plan einmal so herüber:</p>' +
+      '<ol style="padding-left:20px;margin-top:0"><li>Trainingsapp öffnen → ⚙ Einstellungen → <b>Daten</b> → <b>Komplett-Backup herunterladen</b> → „In Dateien sichern“.</li>' +
+      '<li>Zurück zu FokusPlan, hier auf <b>Datei auswählen</b> tippen und die Datei <i>trainingsapp-backup-….json</i> wählen.</li></ol>' +
+      '<button class="btn block" data-file>📂 Datei auswählen</button>' +
+      '<p class="sub" style="margin-top:12px">Mit dem Komplett-Backup kommen auch deine Haken mit. „Nur Plan exportieren“ geht auch, dann nur die Uhrzeiten und Einheiten.</p>' +
+      (S.settings.links.training ? '<a class="btn sec block" style="display:block;text-align:center;text-decoration:none;margin-top:8px" href="' + esc(S.settings.links.training) + '" target="_blank" rel="noopener">Trainingsapp öffnen</a>' : ""), function (el) {
+      $("[data-file]", el).onclick = function () {
+        var inp = document.createElement("input"); inp.type = "file"; inp.accept = "application/json,.json,text/plain";
+        inp.onchange = function () {
+          var f = inp.files[0]; if (!f) return; var r = new FileReader();
+          r.onload = function () { var err = importTraining(String(r.result)); if (err) toast(err); else { closeSheet(); toast("Trainingsplan übernommen ✓ Uhrzeiten sind aktualisiert."); } };
+          r.readAsText(f);
+        };
+        inp.click();
+      };
+    });
+  }
+
   /* Routinen */
   function openRoutines() {
     var groups = {};
@@ -1498,6 +1544,7 @@
       case "langtimer": { var lt = tasksOn(today()).filter(function (x) { return x.lang === a.dataset.v && !x.done; })[0]; openTimer(lt || null, a.dataset.v); break; }
       case "delexam": if (confirm("Prüfung löschen? Offene Lernblöcke werden mit gelöscht.")) { var eid = a.dataset.id; S.exams = S.exams.filter(function (x) { return x.id !== eid; }); Object.keys(S.tasks).forEach(function (k) { if (S.tasks[k].exam === eid && !S.tasks[k].done) delete S.tasks[k]; }); save(); render(); } break;
       case "routines": openRoutines(); break;
+      case "timport": openTrainingImport(); break;
       case "settings": openSettings(); break;
       case "notify": toggleNotify(); break;
       case "ics": exportIcs(); break;
@@ -1513,6 +1560,7 @@
     else if (p[0] === "evening") openEvening();
     else if (p[0] === "food") openFood();
     else if (p[0] === "shake") { addFood(V.tab === "goals" ? V.date : today(), "Masse-Shake", 900, 50, 1); markMeal(today()); render(); toast("Masse-Shake eingetragen: +900 kcal, +50 g Protein"); }
+    else if (p[0] === "timport") openTrainingImport();
     else if (p[0] === "replan") { var n = replanMissed(today()); render(); toast(n ? n + " Punkte neu eingeplant" : "Keine freie Lücke mehr, verschieb sie auf morgen"); }
     else if (p[0] === "timer") { if (S.tasks[p[1]]) openTimer(S.tasks[p[1]]); }
     else if (p[0] === "split") { if (S.tasks[p[1]]) openSplit(S.tasks[p[1]]); }
@@ -1567,6 +1615,13 @@
   }, 400);
   setInterval(function () { if (!$("#sheet").classList.contains("show") && !DR) render(); notifyTick(); }, 60000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden && !$("#sheet").classList.contains("show")) { checkTrainingSig(); render(); } });
-  if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(function () {});
+  if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    var hadCtrl = !!navigator.serviceWorker.controller, reloaded = false;
+    navigator.serviceWorker.register("sw.js").then(function (reg) {
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) reg.update().catch(function () {}); });
+    }).catch(function () {});
+    // Neue Version installiert → einmal neu laden, damit sie sofort gilt
+    navigator.serviceWorker.addEventListener("controllerchange", function () { if (hadCtrl && !reloaded && !$("#sheet").classList.contains("show")) { reloaded = true; location.reload(); } });
+  }
   window.FP = { S: S, parseQuick: parseQuick, render: render, ensureDay: ensureDay, tasksOn: tasksOn, trainingStatus: trainingStatus, trainingWeek: trainingWeek, isDone: isDone };
 })();
